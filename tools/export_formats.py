@@ -42,6 +42,9 @@ for gid, sid, lid, key, words, definition, source in db.execute(
         'ORDER BY id', (TGT,)):
     item = (order.get(sid, 10 ** 6), gid, json.loads(words), definition, source)
     (by_lexeme[lid] if lid else by_key[key]).append(item)
+has_grade = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'grade'").fetchone()
+grade = {k: {'score': s, 'source': src} for k, s, src in db.execute(
+    'SELECT lemma_key, score, source FROM grade WHERE lang = ?', (SRC,))} if has_grade else {}
 key_lemma = {}
 for lid, (lemma, key, *_rest) in lexemes.items():
     key_lemma.setdefault(key, lemma)
@@ -53,14 +56,16 @@ for lid in sorted(by_lexeme):
         add_words(senses, words, definition, source)
     if senses:
         heads.setdefault(entry or lemma, []).append(
-            {'pos': upos, 'gender': gender, 'pronunciation': pron(p), 'senses': senses, 'lexeme': lid})
+            {'pos': upos, 'gender': gender, 'pronunciation': pron(p), 'difficulty': grade.get(key), 'senses': senses,
+             'lexeme': lid})
 for key in sorted(by_key):
     senses = []
     for _, _, words, definition, source in sorted(by_key[key]):
         add_words(senses, words, definition, source)
     if senses:
         heads.setdefault(key_lemma.get(key, key), []).append(
-            {'pos': None, 'gender': None, 'pronunciation': {}, 'senses': senses, 'lexeme': None})
+            {'pos': None, 'gender': None, 'pronunciation': {}, 'difficulty': grade.get(key), 'senses': senses,
+             'lexeme': None})
 forms_of = collections.defaultdict(set)
 lex_head = {e['lexeme']: h for h, es in heads.items() for e in es if e['lexeme']}
 for lid, form in db.execute('SELECT lexeme_id, form FROM form'):
@@ -82,7 +87,8 @@ def article(es):
     out = []
     for e in es:
         meta = ' '.join(x for x in (e['pos'] and e['pos'].lower(), e['gender'],
-                                     ' '.join(f'/{i.strip("/")}/' for i in e['pronunciation'].get('ipa', []))) if x)
+                                     ' '.join(f'/{i.strip("/")}/' for i in e['pronunciation'].get('ipa', [])),
+                                     e['difficulty'] and f'difficulty {e["difficulty"]["score"]:.1f}/5') if x)
         if meta:
             out.append(f'<i>{html.escape(meta)}</i>')
         items = []
@@ -127,7 +133,8 @@ for h, es in heads.items():
         reading = e['pronunciation'].get('kana', '') if isinstance(e['pronunciation'].get('kana'), str) else ''
         gloss = [', '.join(s['translations']) + (f' ({s["definition"]})' if s['definition'] else '')
                  for s in e['senses']]
-        terms.append([h, reading, (e['pos'] or '').lower(), '', 0, [g for g in gloss if g], seq, ''])
+        level = f'difficulty-{round(e["difficulty"]["score"])}' if e['difficulty'] else ''
+        terms.append([h, reading, (e['pos'] or '').lower(), '', 0, [g for g in gloss if g], seq, level])
 for h, fs in forms_of.items():
     for form in sorted(fs):
         seq += 1
@@ -138,7 +145,10 @@ with zipfile.ZipFile(f'{OUT}/yomitan/{NAME}.zip', 'w', zipfile.ZIP_DEFLATED) as 
         'title': TITLE, 'revision': '2026-12-06', 'format': 3, 'sequenced': True, 'author': 'Lucerna',
         'url': 'https://github.com/LucernaRead/lexicon', 'description': f'{SRC} to {TGT} learner dictionary',
         'attribution': LICENSE, 'sourceLanguage': YLANG(SRC), 'targetLanguage': YLANG(TGT)}, ensure_ascii=False))
-    z.writestr('tag_bank_1.json', json.dumps([[t, 'partOfSpeech', 0, t, 0] for t in tags], ensure_ascii=False))
+    levels = [[f'difficulty-{n}', 'frequent', 0, f'learner difficulty {n} of 0-5 (higher is harder)', 0]
+              for n in range(6)]
+    z.writestr('tag_bank_1.json', json.dumps([[t, 'partOfSpeech', 0, t, 0] for t in tags] + levels,
+                                             ensure_ascii=False))
     for n in range(0, len(terms), 10000):
         z.writestr(f'term_bank_{n // 10000 + 1}.json', json.dumps(terms[n:n + 10000], ensure_ascii=False))
 
@@ -156,6 +166,9 @@ with gzip.open(f'{OUT}/tei/{NAME}.tei.xml.gz', 'wt', encoding='utf-8') as f:
             parts.append('</form>')
             for form in sorted(forms_of[h]):
                 parts.append(f'<form type="inflected"><orth>{escape(form)}</orth></form>')
+            if e['difficulty']:
+                parts.append(f'<usg type="difficulty" subtype="{e["difficulty"]["source"]}">'
+                             f'{e["difficulty"]["score"]:.2f}</usg>')
             if e['pos'] or e['gender']:
                 parts.append('<gramGrp>' + (f'<pos>{escape(e["pos"])}</pos>' if e['pos'] else '') +
                              (f'<gen>{escape(e["gender"])}</gen>' if e['gender'] else '') + '</gramGrp>')

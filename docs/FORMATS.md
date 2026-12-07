@@ -11,6 +11,9 @@ The full data of one direction. Decompress with `zstd -d`.
 | `sense` | source-language sense of a lexeme | `lexeme_id`, `ord`, `definition`, `register_tags` |
 | `gloss` | group of translation words | `lexeme_id` (NULL when the source could not tell which homograph), `sense_id` (NULL when not aligned to one sense), `lang`, `lemma_key`, `target`, `words` (JSON array), `definition` (target-language definition), `origin` (`dict`, `machine` or `llm`), `source_id` |
 | `source` | data source | `id`, `name`, `license`, `attribution`, `url` |
+| `grade` | source-language word | `lang`, `lemma_key`, `score` (learner difficulty 0–5, higher is harder), `source` (`human`: mean of three annotators; `model`: grading model) |
+
+`sense.register_tags` holds register labels such as `colloquial`, `obsolete`, `slang` or `literary`.
 
 To look up a typed word: normalize it, find lexemes whose `lemma_key` equals it or that have a `form` whose
 `form_key` equals it, then read their glosses (`gloss.lexeme_id`) and the lemma-level glosses
@@ -22,7 +25,7 @@ To look up a typed word: normalize it, find lexemes whose `lemma_key` equals it 
 translations; lemma-level glosses form an entry without a part of speech. Inflected forms point to their headword.
 
 - **JSON Lines** (`.jsonl.gz`): one line per headword:
-  `{"headword", "entries": [{"pos", "gender", "pronunciation", "senses": [{"translations", "definition", "source"}]}], "forms"}`.
+  `{"headword", "entries": [{"pos", "gender", "pronunciation", "difficulty": {"score", "source"}, "senses": [{"translations", "definition", "source"}]}], "forms"}`.
 - **StarDict** (`.stardict.zip`): StarDict 3.0.0 `.ifo`, `.idx`, `.dict` (HTML articles, `sametypesequence=h`) and
   `.syn` (inflected forms).
 - **Yomitan** (`.yomitan.zip`): format 3 term banks. Inflected forms are term entries whose glossary points to the

@@ -34,6 +34,18 @@ Measured on the release data with a random sample of 100 common words (word-freq
 Errors are most frequent when Korean, English or Japanese is the source language (1.4–1.7% of lookups), and when
 German is the target (1.8%). Rare words (rank above 5,000) were not measured.
 
+## Difficulty
+
+Every headword has a learner difficulty score from 0 to 5 (higher is harder): table `grade` in the SQLite files,
+`difficulty` in JSON Lines, `difficulty N/5` in StarDict articles, a `difficulty-N` tag in Yomitan, and
+`<usg type="difficulty">` in TEI.
+
+- About 99,000 words carry the mean of three human annotators (`source = 'human'`).
+- All other words, about 4.9 million, are scored by a grading model (two mDeBERTa models averaged;
+  `source = 'model'`), trained and cross-validated on the human-labelled words. For words outside that set there is
+  no validation: multi-word phrases and idioms tend to score too easy, and scores of names
+  (people, places) mean little.
+
 ## Sources and license
 
 The data combines open dictionaries with machine-generated translations:
